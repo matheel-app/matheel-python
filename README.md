@@ -106,6 +106,8 @@ Keep the key and the device token on your server, never in an app.
 Docs: https://matheel.app/en/docs · Python guide: https://matheel.app/en/zatca-integration/python ·
 API reference for agents: https://matheel.app/llms.txt
 
+Guides: [SAP Business One with Python](https://matheel.app/en/zatca-integration/sap-business-one) · [custom ERP or POS](https://matheel.app/en/zatca-api-for-custom-erp) · [what integration costs](https://matheel.app/en/zatca-integration-cost)
+
 ## عربي
 
 مكتبة ماثل الرسمية لبايثون: أرسل فاتورة زاتكا (المرحلة الثانية) بطلب واحد، ويرجع لك رد الهيئة والـ XML والـ QR والـ PDF.
