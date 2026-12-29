@@ -1,3 +1,11 @@
+## 0.2.1
+
+* The exception message now carries the API's own message and field (`Matheel 422 unknown_field: … (field: invoice.line_items[0].discont)`); new `MatheelError.field`.
+* `MatheelError.retryable` returns `"already_filed"` for 409 `already_filed` (it was `"attention"`): the document is filed, keep your saved copy and do not resend it.
+* `unknown_field` and `misplaced_field` are `"permanent"`.
+* `file_with_store` raises `ValueError` before sending when the store holds no device token.
+* README: one row per payment, and the example no longer closes a psycopg 3 connection.
+
 ## 0.2.0
 
 * Network failures (timeouts, DNS, resets, TLS) raise `MatheelError` with status 0 and code `network_error` instead of a raw URLError, TimeoutError, socket or ssl error.

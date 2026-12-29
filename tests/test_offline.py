@@ -232,5 +232,21 @@ class RequestBodyTest(unittest.TestCase):
         self.assertEqual((cm.exception.status, cm.exception.code), (429, "sandbox_rate_limited"))
 
 
+class ErrorTextTest(unittest.TestCase):
+    def test_message_and_field_for_both_error_shapes(self):
+        e = MatheelError(422, {"error": {"code": "unknown_field", "field": "invoice.line_items[].discont", "message": "not a Matheel field."}})
+        self.assertEqual(str(e), "Matheel 422 unknown_field: not a Matheel field. (field: invoice.line_items[].discont)")
+        self.assertEqual((e.field, e.retryable), ("invoice.line_items[].discont", "permanent"))
+        self.assertEqual(str(MatheelError(401, {"error": "invalid_api_key"})), "Matheel 401 invalid_api_key")
+        self.assertTrue(str(MatheelError(422, {"error": {"code": "missing_fields", "fields": ["a", "b"]}})).endswith("(fields: a, b)"))
+        self.assertEqual(MatheelError(409, {"error": {"code": "already_filed"}}).retryable, "already_filed")
+
+    def test_no_token_sends_nothing(self):
+        m = MockMatheel([])
+        with self.assertRaises(ValueError):
+            m.file_with_store(MemoryStore(""), {})
+        self.assertEqual(m.calls, [])
+
+
 if __name__ == "__main__":
     unittest.main()

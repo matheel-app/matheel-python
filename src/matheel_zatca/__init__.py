@@ -23,7 +23,7 @@ __all__ = [
     "verify_activation_callback",
     "verify_telr",
 ]
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 DEFAULT_BASE_URL = "https://matheel.app"
 
@@ -33,7 +33,9 @@ _RETRY_CODES = frozenset({
     "network_error", "invalid_response", "device_token_reused", "filing_in_progress", "filing_outcome_unknown",
     "zatca_unavailable", "filing_failed", "billing_unavailable", "sandbox_rate_limited",
 })
-_PERMANENT_CODES = frozenset({"zatca_rejected", "invalid", "missing_fields", "invalid_amount", "validation_failed"})
+_PERMANENT_CODES = frozenset({
+    "zatca_rejected", "invalid", "missing_fields", "invalid_amount", "validation_failed", "unknown_field", "misplaced_field",
+})
 
 
 class MatheelError(Exception):
@@ -44,11 +46,15 @@ class MatheelError(Exception):
         self.body = body
         self.code = _error_code(status, body)
         self.retry_after = retry_after
-        super().__init__(f"Matheel {status}: {self.code}")
+        self.field, detail = _error_detail(body)
+        super().__init__(f"Matheel {status} {self.code}{detail}")
 
     @property
     def retryable(self) -> str:
-        """``"retry"`` (resend the same request later), ``"permanent"`` (fix the document) or ``"attention"`` (a person must act)."""
+        """``"retry"`` (resend the same request later), ``"permanent"`` (fix the document), ``"attention"`` (a person must
+        act) or ``"already_filed"`` (ZATCA accepted this uuid earlier: keep your saved copy, never resend it)."""
+        if self.code == "already_filed":
+            return "already_filed"
         if self.code in _RETRY_CODES:
             return "retry"
         if self.code in _PERMANENT_CODES:
@@ -73,6 +79,20 @@ def _error_code(status: int, body: Any) -> str:
     if isinstance(body, dict) and body.get("errors"):
         return "zatca_rejected"
     return f"http_{status}"
+
+
+def _error_detail(body: Any) -> Tuple[Optional[str], str]:
+    """(field, message text) in the API's own words, for both error shapes."""
+    body = body if isinstance(body, dict) else {}
+    error = body["error"] if isinstance(body.get("error"), dict) else body
+    message = next((error[k] for k in ("message", "detail") if isinstance(error.get(k), str)), "")
+    field = error.get("field") if isinstance(error.get("field"), str) else None
+    listed = error.get("fields") if isinstance(error.get("fields"), list) else []
+    fields = ", ".join(str(f.get("field") if isinstance(f, dict) else f) for f in listed)
+    text = f": {message}" if message else ""
+    if field or fields:
+        text += f" ({'field' if field else 'fields'}: {field or fields})"
+    return field, text
 
 
 class TokenStore(Protocol):
@@ -167,7 +187,7 @@ class Matheel:
         """
         if uuid and not invoice.get("uuid"):
             invoice = {**invoice, "uuid": uuid}
-        token = store.read()
+        token = _require_token(store.read())
         attempt = 0
         while True:
             try:
@@ -182,7 +202,7 @@ class Matheel:
                     store.write(latest)
                     token = latest
                 elif e.code == "device_token_reused":
-                    token = store.read()  # no latest token in the answer: another writer may have stored it
+                    token = _require_token(store.read())  # no latest token in the answer: another writer may have stored it
                 elif e.code == "filing_in_progress":
                     time.sleep(min(e.retry_after if e.retry_after is not None else 5, 10))
                 else:
@@ -216,6 +236,13 @@ class Matheel:
             if value:
                 body[name] = value
         return self.post("/api/v1/onboarding/links", body)
+
+
+def _require_token(token: str) -> str:
+    """The stored device token; an empty one is a setup mistake, raised before anything is sent."""
+    if not token:
+        raise ValueError("No device token in your store: save the device_token from onboard() there first. Nothing was sent.")
+    return token
 
 
 def _seconds(header: Optional[str]) -> Optional[float]:
